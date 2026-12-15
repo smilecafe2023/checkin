@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>員工打卡</title>
+<style>
+body{font-family:sans-serif;text-align:center;padding:24px;margin:0}
+h1{font-size:22px}
+button{display:block;width:100%;max-width:320px;margin:16px auto;padding:20px;font-size:22px;border:0;border-radius:12px;color:#fff}
+#in{background:#06c755}
+#out{background:#e8590c}
+button:disabled{opacity:.5}
+#msg{margin-top:24px;font-size:18px;white-space:pre-line}
+</style>
+</head>
+<body>
+<h1>笑ㄟCafé 打卡</h1>
+<div id="who"></div>
+<button id="in" disabled>上班打卡</button>
+<button id="out" disabled>下班打卡</button>
+<div id="msg"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+var LIFF_ID = '2013201554-6IAs6jjS
+';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbxCSaZFbonlOanOJdomVsDlFhXj4fMn2J745fTtuFm5YScMKnRHOSotg9G22yCHOAsacw/exec';
+
+function say(t){ document.getElementById('msg').textContent = t; }
+function lock(b){ document.getElementById('in').disabled = b; document.getElementById('out').disabled = b; }
+
+liff.init({ liffId: LIFF_ID }).then(function(){
+  if (!liff.isLoggedIn()) { liff.login(); return; }
+  liff.getProfile().then(function(p){ document.getElementById('who').textContent = p.displayName; });
+  lock(false);
+}).catch(function(e){ say('初始化失敗:' + e.message); });
+
+function punch(type){
+  lock(true);
+  say('定位中,請稍候…');
+  if (!navigator.geolocation) { say('此裝置不支援定位'); lock(false); return; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    say('送出中…');
+    fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'punch',
+        idToken: liff.getIDToken(),
+        type: type,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        acc: pos.coords.accuracy
+      })
+    }).then(function(r){ return r.json(); })
+      .then(function(j){ say(j.msg); lock(false); })
+      .catch(function(e){ say('送出失敗,請再試一次。'); lock(false); });
+  }, function(err){
+    say('無法取得定位,請確認已允許 LINE 使用定位功能。');
+    lock(false);
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+document.getElementById('in').onclick = function(){ punch('上班'); };
+document.getElementById('out').onclick = function(){ punch('下班'); };
+</script>
+</body>
+</html>
