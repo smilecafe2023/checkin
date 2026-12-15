@@ -58,6 +58,10 @@ function punch(type){
   }, function(err){
     say('無法取得定位,請確認已允許 LINE 使用定位功能。');
     lock(false);
+var t = new URLSearchParams(location.search).get('type');
+if (t === 'in') punch('上班');
+if (t === 'out') punch('下班');
+
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
