@@ -32,7 +32,15 @@ say('載入中…');
   liff.init({ liffId: LIFF_ID }).then(function(){
   if (!liff.isLoggedIn()) { liff.login(); return; }
   liff.getProfile().then(function(p){ document.getElementById('who').textContent = p.displayName; });
-lock(false); say('');
+lock(false);
+    var q = new URLSearchParams(location.search);
+var t = q.get('type');
+if (!t && q.get('liff.state')) {
+  t = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('type');
+}
+if (t === 'in') punch('上班');
+if (t === 'out') punch('下班');
+    say('');
 }).catch(function(e){ say('初始化失敗:' + e.message); });
 
 function punch(type){
