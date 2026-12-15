@@ -10,8 +10,11 @@ h1{font-size:22px}
 button{display:block;width:100%;max-width:320px;margin:16px auto;padding:20px;font-size:22px;border:0;border-radius:12px;color:#fff}
 #in{background:#06c755}
 #out{background:#e8590c}
+#retry{background:#555;display:none}
 button:disabled{opacity:.5}
-#msg{margin-top:24px;font-size:18px;white-space:pre-line}
+#msg{margin-top:24px;font-size:20px;white-space:pre-line}
+#msg.ok{color:#06c755;font-size:26px;font-weight:bold}
+#msg.err{color:#d9230f;font-weight:bold}
 </style>
 </head>
 <body>
@@ -19,34 +22,34 @@ button:disabled{opacity:.5}
 <div id="who"></div>
 <button id="in" disabled>上班打卡</button>
 <button id="out" disabled>下班打卡</button>
+<button id="retry">重新打卡</button>
 <div id="msg"></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
 var LIFF_ID = '2013201554-6IAs6jjS';
 var GAS_URL = 'https://script.google.com/macros/s/AKfycbxCSaZFbonlOanOJdomVsDlFhXj4fMn2J745fTtuFm5YScMKnRHOSotg9G22yCHOAsacw/exec';
+var autoType = null;
 
-function say(t){ document.getElementById('msg').textContent = t; }
-function lock(b){ document.getElementById('in').disabled = b; document.getElementById('out').disabled = b; }
+function el(id){ return document.getElementById(id); }
+function say(t, cls){ var m = el('msg'); m.textContent = t; m.className = cls || ''; }
+function lock(b){ el('in').disabled = b; el('out').disabled = b; }
 
-say('載入中…');
-  liff.init({ liffId: LIFF_ID }).then(function(){
-  if (!liff.isLoggedIn()) { liff.login(); return; }
-  liff.getProfile().then(function(p){ document.getElementById('who').textContent = p.displayName; });
-lock(false);
-    var q = new URLSearchParams(location.search);
-var t = q.get('type');
-if (!t && q.get('liff.state')) {
-  t = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('type');
+function fail(t){
+  say(t, 'err');
+  if (autoType) { el('retry').style.display = 'block'; }
+  else { lock(false); }
 }
-if (t === 'in') punch('上班');
-if (t === 'out') punch('下班');
-    say('');
-}).catch(function(e){ say('初始化失敗:' + e.message); });
+
+function success(t){
+  say(t, 'ok');
+  setTimeout(function(){ try { liff.closeWindow(); } catch (e) {} }, 3000);
+}
 
 function punch(type){
   lock(true);
+  el('retry').style.display = 'none';
   say('定位中,請稍候…');
-  if (!navigator.geolocation) { say('此裝置不支援定位'); lock(false); return; }
+  if (!navigator.geolocation) { fail('此裝置不支援定位'); return; }
   navigator.geolocation.getCurrentPosition(function(pos){
     say('送出中…');
     fetch(GAS_URL, {
@@ -61,20 +64,38 @@ function punch(type){
         acc: pos.coords.accuracy
       })
     }).then(function(r){ return r.json(); })
-      .then(function(j){ say(j.msg); lock(false); })
-      .catch(function(e){ say('送出失敗,請再試一次。'); lock(false); });
+      .then(function(j){ if (j.ok) success(j.msg); else fail(j.msg); })
+      .catch(function(e){ fail('送出失敗,請再試一次。'); });
   }, function(err){
-    say('無法取得定位,請確認已允許 LINE 使用定位功能。');
-    lock(false);
-var t = new URLSearchParams(location.search).get('type');
-if (t === 'in') punch('上班');
-if (t === 'out') punch('下班');
-
+    fail('無法取得定位,請確認已允許 LINE 使用定位功能。');
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
-document.getElementById('in').onclick = function(){ punch('上班'); };
-document.getElementById('out').onclick = function(){ punch('下班'); };
+el('in').onclick = function(){ punch('上班'); };
+el('out').onclick = function(){ punch('下班'); };
+el('retry').onclick = function(){ if (autoType) punch(autoType); };
+
+say('載入中…');
+liff.init({ liffId: LIFF_ID }).then(function(){
+  if (!liff.isLoggedIn()) { liff.login(); return; }
+  liff.getProfile().then(function(p){ el('who').textContent = p.displayName; });
+
+  var q = new URLSearchParams(location.search);
+  var t = q.get('type');
+  if (!t && q.get('liff.state')) {
+    t = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('type');
+  }
+
+  if (t === 'in' || t === 'out') {
+    autoType = (t === 'in') ? '上班' : '下班';
+    el('in').style.display = 'none';
+    el('out').style.display = 'none';
+    punch(autoType);
+  } else {
+    say('');
+    lock(false);
+  }
+}).catch(function(e){ say('初始化失敗:' + e.message, 'err'); });
 </script>
 </body>
 </html>
