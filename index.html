@@ -28,10 +28,11 @@ var GAS_URL = 'https://script.google.com/macros/s/AKfycbxCSaZFbonlOanOJdomVsDlFh
 function say(t){ document.getElementById('msg').textContent = t; }
 function lock(b){ document.getElementById('in').disabled = b; document.getElementById('out').disabled = b; }
 
-liff.init({ liffId: LIFF_ID }).then(function(){
+say('載入中…');
+  liff.init({ liffId: LIFF_ID }).then(function(){
   if (!liff.isLoggedIn()) { liff.login(); return; }
   liff.getProfile().then(function(p){ document.getElementById('who').textContent = p.displayName; });
-  lock(false);
+lock(false); say('');
 }).catch(function(e){ say('初始化失敗:' + e.message); });
 
 function punch(type){
