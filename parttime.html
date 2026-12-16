@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>兼職登記可上班日</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:12px;text-align:center;color:#222}
+h1{font-size:20px;margin:8px 0}
+#tabs button{display:inline-block;width:auto;margin:6px 4px;padding:8px 18px;font-size:16px;border:1px solid #06c755;border-radius:20px;background:#fff;color:#06c755}
+#tabs button.on{background:#06c755;color:#fff}
+#info{font-size:16px;margin:8px 0;font-weight:bold}
+#grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:420px;margin:0 auto}
+.h{font-size:13px;color:#666;padding:4px 0}
+.d{border-radius:8px;padding:8px 0;min-height:46px;font-size:16px;background:#f1f3f5;color:#adb5bd}
+.d small{display:block;font-size:11px;line-height:1.2}
+.d.ok{background:#fff;border:1px solid #06c755;color:#222}
+.d.red.ok{background:#fff5f5;border:1px solid #d9230f;color:#d9230f}
+.d.sel{background:#06c755;color:#fff;border:1px solid #06c755}
+.blank{visibility:hidden}
+#tip{font-size:12px;color:#666;margin:10px 0}
+#save{display:block;width:100%;max-width:320px;margin:12px auto;padding:16px;font-size:20px;border:0;border-radius:12px;color:#fff;background:#06c755}
+#save:disabled{opacity:.5}
+#msg{margin-top:12px;font-size:16px;white-space:pre-line}
+#msg.ok{color:#06c755;font-weight:bold}
+#msg.err{color:#d9230f;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>笑ㄟCafé 登記可上班日</h1>
+<div id="who"></div>
+<div id="tabs"></div>
+<div id="info"></div>
+<div id="grid"></div>
+<div id="tip">點日期=可以上班,再點一次取消。灰色為已鎖定,粉紅色為假日。</div>
+<button id="save" disabled>儲存登記</button>
+<div id="msg"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+var LIFF_ID = '2013201554-xByrp9TH';
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbxCSaZFbonlOanOJdomVsDlFhXj4fMn2J745fTtuFm5YScMKnRHOSotg9G22yCHOAsacw/exec';
+var data = null, picks = {}, cur = 0;
+
+function el(id){ return document.getElementById(id); }
+function say(t, cls){ var m = el('msg'); m.textContent = t; m.className = cls || ''; }
+
+function post(body){
+  return fetch(GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).then(function(r){ return r.json(); });
+}
+
+function render(){
+  var tabs = el('tabs');
+  tabs.innerHTML = '';
+  data.months.forEach(function(m, i){
+    var b = document.createElement('button');
+    b.textContent = Number(m.ym.slice(5)) + ' 月';
+    b.className = i === cur ? 'on' : '';
+    b.onclick = function(){ cur = i; render(); };
+    tabs.appendChild(b);
+  });
+  var m = data.months[cur], n = 0;
+  m.days.forEach(function(d){ if (picks[d.d]) n++; });
+  el('info').textContent = '本月已登記 ' + n + ' 天可上班';
+
+  var g = el('grid');
+  g.innerHTML = '';
+  ['日','一','二','三','四','五','六'].forEach(function(w){
+    var h = document.createElement('div');
+    h.className = 'h'; h.textContent = w; g.appendChild(h);
+  });
+  for (var k = 0; k < m.days[0].w; k++) {
+    var bl = document.createElement('div'); bl.className = 'blank'; g.appendChild(bl);
+  }
+  m.days.forEach(function(d){
+    var x = document.createElement('div');
+    var cls = 'd';
+    if (picks[d.d]) cls += ' sel';
+    else if (d.ok) cls += ' ok' + (d.red ? ' red' : '');
+    x.className = cls;
+    x.textContent = Number(d.d.slice(8));
+    if (picks[d.d]) { var s = document.createElement('small'); s.textContent = '可上班'; x.appendChild(s); }
+    x.onclick = function(){
+      if (!d.ok) return;
+      if (picks[d.d]) delete picks[d.d]; else picks[d.d] = true;
+      say('');
+      render();
+    };
+    g.appendChild(x);
+  });
+}
+
+function load(){
+  say('載入中…');
+  post({ action: 'ptLoad', idToken: liff.getIDToken() }).then(function(j){
+    if (!j.ok) { say(j.msg, 'err'); return; }
+    data = j; picks = {};
+    j.months.forEach(function(m){ m.days.forEach(function(d){ if (d.pick) picks[d.d] = true; }); });
+    el('who').textContent = j.name + '(' + j.lockEnd + ' 以前已鎖定)';
+    el('save').disabled = false;
+    say('');
+    render();
+  }).catch(function(){ say('載入失敗,請再試一次。', 'err'); });
+}
+
+el('save').onclick = function(){
+  el('save').disabled = true;
+  say('儲存中…');
+  post({ action: 'ptSave', idToken: liff.getIDToken(), picks: picks })
+    .then(function(j){
+      if (j.ok) { say('已儲存。', 'ok'); load(); }
+      else { say(j.msg, 'err'); el('save').disabled = false; }
+    })
+    .catch(function(){ say('儲存失敗,請再試一次。', 'err'); el('save').disabled = false; });
+};
+
+liff.init({ liffId: LIFF_ID }).then(function(){
+  if (!liff.isLoggedIn()) { liff.login(); return; }
+  load();
+}).catch(function(e){ say('初始化失敗:' + e.message, 'err'); });
+</script>
+</body>
+</html>
